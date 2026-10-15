@@ -979,3 +979,53 @@
         data:
           notification_id: solaredge_stale
   mode: single
+- id: '1792068893844'
+  alias: 'Pulsantino: avvia/ferma playlist Romeo'
+  description: 'Click singolo sul PulsantinoDaPortareInGiro: se in soggiorno c''è
+    musica la ferma, se l''avvio è in corso lo annulla, altrimenti avvia la playlist
+    Romeo (con annuncio sull''Echo) tramite musica_soggiorno.'
+  triggers:
+  - trigger: device
+    domain: mqtt
+    device_id: ca890ae9f812f1c7a4e345514de9abcd
+    type: action
+    subtype: single
+    note: 'Trigger di dispositivo Zigbee2MQTT (autodiscovered): il pulsante non ha
+      entità evento.'
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id:
+        - media_player.salotto_2
+        - media_player.samsung_7_series_55
+        match: any
+        state: playing
+      sequence:
+      - action: media_player.media_stop
+        target:
+          entity_id:
+          - media_player.salotto_2
+          - media_player.samsung_7_series_55
+        continue_on_error: true
+    - conditions:
+      - condition: state
+        entity_id: script.musica_soggiorno
+        state: 'on'
+      sequence:
+      - action: script.turn_off
+        target:
+          entity_id: script.musica_soggiorno
+        note: 'Secondo click durante l''avvio: annulla. TV e barra restano accese
+          insieme.'
+    default:
+    - action: script.turn_on
+      target:
+        entity_id: script.musica_soggiorno
+      data:
+        variables:
+          media_id: library://playlist/12
+          annuncio: Avvio la playlist Romeo
+  mode: single
+  max_exceeded: silent
