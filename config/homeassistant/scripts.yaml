@@ -743,7 +743,8 @@ musica_soggiorno:
 annuncio:
   alias: Annuncio
   description: Messaggio vocale sull'Atom Echo del soggiorno. Non usa mai la TV, così
-    non interrompe chi la sta guardando.
+    non interrompe chi la sta guardando. Di notte (prima delle 7 e dalle 22) tace,
+    salvo 'Anche di notte'.
   icon: mdi:bullhorn
   mode: queued
   max: 5
@@ -761,7 +762,24 @@ annuncio:
       default: true
       selector:
         boolean: {}
+    anche_di_notte:
+      name: Anche di notte
+      description: Riproduci anche prima delle 7 e dopo le 22 (per messaggi urgenti)
+      default: false
+      selector:
+        boolean: {}
   sequence:
+  - if:
+    - condition: not
+      conditions:
+      - condition: time
+        after: 07:00:00
+        before: '22:00:00'
+    - condition: template
+      value_template: '{{ not (anche_di_notte | default(false)) }}'
+    then:
+    - stop: 'Fascia notturna: messaggio non riprodotto'
+    note: Messaggi solo di giorno (7-22).
   - action: assist_satellite.announce
     target:
       entity_id: assist_satellite.m5stack_atom_echo_a11a7c_assist_satellite
