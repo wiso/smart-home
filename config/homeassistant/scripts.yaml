@@ -809,7 +809,7 @@ spegni_tv_e_barra_audio:
         entity_id: script.annuncio
       data:
         variables:
-          messaggio: Spengo televisione e barra
+          messaggio: Spegnimento
           suono: false
       note: Avviso sull'Echo; script.turn_on non aspetta la fine del messaggio. La
         musica è già ferma, quindi non lo copre.
