@@ -561,10 +561,9 @@ irrigabalconecucinafromautomatic:
   description: ''
 musica_soggiorno:
   alias: Musica in soggiorno
-  description: 'Accende TV+barra via IR se spente (un solo codice per entrambe) e
-    avvia la musica di Music Assistant sul Chromecast; se non parte, ripiega sulla
-    TV (AirPlay/DLNA). Da TV spenta: Chromecast pronto dopo circa 30 s, AirPlay dopo
-    circa 48 s.'
+  description: Accende TV+barra via IR se spente (un solo codice per entrambe), aspetta
+    che il Chromecast torni online e avvia la musica di Music Assistant; se non parte,
+    ripiega sulla TV (DLNA). Tutta la riproduzione passa da Music Assistant.
   icon: mdi:music
   mode: single
   fields:
@@ -588,10 +587,16 @@ musica_soggiorno:
         entity_id: media_player.tv_e_barra_soggiorno
       note: 'Codice IR a levetta: inviarlo solo a TV spenta, altrimenti spegne TV
         e barra.'
-    - delay:
-        seconds: 20
-      note: Il Chromecast è alimentato dalla TV e non è raggiungibile prima di 25-30
-        s.
+    - wait_for_trigger:
+      - trigger: state
+        entity_id: media_player.salotto_2
+        from: unavailable
+      timeout:
+        seconds: 75
+      continue_on_timeout: true
+      note: 'Aspetta il ritorno online del Chromecast (alimentato dalla TV). Evento
+        e non stato: dopo uno spegnimento recente HA lo mostra ancora ''idle'' per
+        ~35 s, poi passa da ''unavailable'' e torna.'
   - repeat:
       sequence:
       - action: music_assistant.play_media
@@ -603,7 +608,7 @@ musica_soggiorno:
         continue_on_error: true
       - wait_template: '{{ is_state(''media_player.salotto_2'', ''playing'') }}'
         timeout:
-          seconds: 6
+          seconds: 8
         continue_on_timeout: true
       - if:
         - condition: state
@@ -611,19 +616,16 @@ musica_soggiorno:
           state: playing
         then:
         - stop: Musica avviata sul Chromecast
-      - delay:
-          seconds: 2
       until:
       - condition: template
-        value_template: '{{ repeat.index >= 10 }}'
-    note: 'Uscita principale: Chromecast, il primo pronto da TV spenta e il più affidabile.
-      Fallisce finché non è pronto: si riprova.'
+        value_template: '{{ repeat.index >= 6 }}'
+    note: 'Uscita principale: Chromecast via Music Assistant. Pochi tentativi nel
+      caso Music Assistant non sia ancora collegato.'
   - action: media_player.media_stop
     target:
       entity_id: media_player.salotto_2
     continue_on_error: true
   - repeat:
-      count: 5
       sequence:
       - action: music_assistant.play_media
         target:
@@ -632,15 +634,22 @@ musica_soggiorno:
           media_id: '{{ da_suonare }}'
           enqueue: replace
         continue_on_error: true
-      - delay:
-          seconds: 8
+      - wait_template: '{{ is_state(''media_player.samsung_7_series_55'', ''playing'')
+          }}'
+        timeout:
+          seconds: 15
+        continue_on_timeout: true
       - if:
         - condition: state
           entity_id: media_player.samsung_7_series_55
           state: playing
         then:
-        - stop: Musica avviata sulla TV (AirPlay/DLNA)
-    note: 'Riserva: TV via Music Assistant (protocollo scelto da MA).'
+        - stop: Musica avviata sulla TV
+      until:
+      - condition: template
+        value_template: '{{ repeat.index >= 4 }}'
+    note: 'Riserva: TV via Music Assistant (DLNA preferito). Tentativi distanziati:
+      rilanciare troppo spesso riavvia il brano e lo blocca a 00:00.'
   - stop: Né Chromecast né TV hanno avviato la riproduzione
     error: true
 annuncio:
