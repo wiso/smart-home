@@ -980,10 +980,11 @@
           notification_id: solaredge_stale
   mode: single
 - id: '1792068893844'
-  alias: 'Pulsantino: avvia/ferma playlist Romeo'
-  description: 'Click singolo sul PulsantinoDaPortareInGiro: se in soggiorno c''è
-    musica la ferma, se l''avvio è in corso lo annulla, altrimenti avvia la playlist
-    Romeo (con annuncio sull''Echo) tramite musica_soggiorno.'
+  alias: 'Pulsantino: Romeo e spegnimento soggiorno'
+  description: 'PulsantinoDaPortareInGiro. Click singolo: se c''è musica la ferma,
+    se l''avvio è in corso lo annulla, altrimenti avvia la playlist Romeo (con annuncio)
+    tramite musica_soggiorno. Doppio click: ferma la musica e spegne TV e barra via
+    IR.'
   triggers:
   - trigger: device
     domain: mqtt
@@ -996,12 +997,8 @@
   actions:
   - choose:
     - conditions:
-      - condition: state
-        entity_id:
-        - media_player.salotto_2
-        - media_player.samsung_7_series_55
-        match: any
-        state: playing
+      - condition: trigger
+        id: doppio
       sequence:
       - action: media_player.media_stop
         target:
@@ -1010,9 +1007,15 @@
           - media_player.samsung_7_series_55
         continue_on_error: true
     - conditions:
-      - condition: state
-        entity_id: script.musica_soggiorno
-        state: 'on'
+    id: singolo
+  - trigger: device
+    domain: mqtt
+    device_id: ca890ae9f812f1c7a4e345514de9abcd
+    type: action
+    subtype: double
+    id: doppio
+      - condition: trigger
+        id: singolo
       sequence:
       - action: script.turn_off
         target:
