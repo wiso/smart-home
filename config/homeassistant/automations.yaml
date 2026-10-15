@@ -981,10 +981,10 @@
   mode: single
 - id: '1792068893844'
   alias: 'Pulsantino: musica soggiorno'
-  description: 'PulsantinoDaPortareInGiro. Click: traccia successiva se la musica
-    va, riprende se in pausa, altrimenti accende (se serve) e avvia la playlist Romeo
-    con annuncio. Doppio click: traccia successiva. Pressione lunga: ferma la musica
-    e spegne TV e barra via IR.'
+  description: 'PulsantinoDaPortareInGiro. Click: pausa se la musica va, riprende
+    se in pausa, altrimenti accende (se serve) e avvia la playlist Romeo con annuncio.
+    Doppio click: traccia successiva. Pressione lunga: ferma la musica e spegne TV
+    e barra via IR.'
   triggers:
   - trigger: device
     domain: mqtt
@@ -1041,9 +1041,27 @@
           accesa.
     - conditions:
       - condition: trigger
-        id:
-        - singolo
-        - doppio
+        id: singolo
+      - condition: state
+        entity_id: media_player.salotto_2
+        state: playing
+      sequence:
+      - action: media_player.media_pause
+        target:
+          entity_id: media_player.salotto_2
+    - conditions:
+      - condition: trigger
+        id: singolo
+      - condition: state
+        entity_id: media_player.samsung_7_series_55
+        state: playing
+      sequence:
+      - action: media_player.media_pause
+        target:
+          entity_id: media_player.samsung_7_series_55
+    - conditions:
+      - condition: trigger
+        id: doppio
       - condition: state
         entity_id: media_player.salotto_2
         state: playing
@@ -1053,9 +1071,7 @@
           entity_id: media_player.salotto_2
     - conditions:
       - condition: trigger
-        id:
-        - singolo
-        - doppio
+        id: doppio
       - condition: state
         entity_id: media_player.samsung_7_series_55
         state: playing
