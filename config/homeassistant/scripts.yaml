@@ -614,16 +614,23 @@ musica_soggiorno:
         entity_id: media_player.tv_e_barra_soggiorno
       note: 'Codice IR a levetta: inviarlo solo a TV spenta, altrimenti spegne TV
         e barra.'
-    - wait_for_trigger:
-      - trigger: state
+    - if:
+      - condition: state
         entity_id: media_player.salotto_2
-        from: unavailable
-      timeout:
-        seconds: 75
-      continue_on_timeout: true
-      note: 'Aspetta il ritorno online del Chromecast (alimentato dalla TV). Evento
-        e non stato: dopo uno spegnimento recente HA lo mostra ancora ''idle'' per
-        ~35 s, poi passa da ''unavailable'' e torna.'
+        state: unavailable
+      then:
+      - wait_for_trigger:
+        - trigger: state
+          entity_id: media_player.salotto_2
+          from: unavailable
+        timeout:
+          seconds: 75
+        continue_on_timeout: true
+        note: Aspetta il ritorno online del Chromecast (alimentato dalla TV).
+      note: 'Solo se il Chromecast era già offline: se la TV è stata spenta da poco
+        HA lo mostra ancora ''idle'' e l''evento ''esce da unavailable'' non arriva
+        mai. In quel caso si passa subito ai tentativi, che vengono rifiutati finché
+        non è pronto.'
     - if:
       - condition: state
         entity_id: media_player.samsung_7_series_55_wake_on_lan
@@ -662,9 +669,10 @@ musica_soggiorno:
         - stop: Musica avviata sul Chromecast
       until:
       - condition: template
-        value_template: '{{ repeat.index >= 6 }}'
-    note: 'Uscita principale: Chromecast via Music Assistant. Pochi tentativi nel
-      caso Music Assistant non sia ancora collegato.'
+        value_template: '{{ repeat.index >= 10 }}'
+    note: 'Uscita principale: Chromecast via Music Assistant. Fino a 10 tentativi:
+      coprono anche il caso TV riaccesa subito dopo uno spegnimento, in cui non c''è
+      un evento da aspettare.'
   - action: media_player.media_stop
     target:
       entity_id: media_player.salotto_2
