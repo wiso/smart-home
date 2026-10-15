@@ -786,6 +786,15 @@ spegni_tv_e_barra_audio:
       entity_id: media_player.samsung_7_series_55_wake_on_lan
       state: 'on'
     then:
+    - action: script.turn_on
+      target:
+        entity_id: script.annuncio
+      data:
+        variables:
+          messaggio: Spengo televisione e barra
+          suono: false
+      note: Avviso sull'Echo; script.turn_on non aspetta la fine del messaggio. La
+        musica è già ferma, quindi non lo copre.
     - action: media_player.turn_off
       target:
         entity_id: media_player.tv_e_barra_soggiorno
