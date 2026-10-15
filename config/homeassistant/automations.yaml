@@ -765,30 +765,6 @@
     entity_id: b7cc3c3bed49002704a892d4c357fdac
     domain: light
   mode: single
-- id: '1776883893947'
-  alias: ToggleBarraAudioAutomation
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_boolean.togglebarraaudio
-    from:
-    - 'off'
-    to:
-    - 'on'
-  - trigger: state
-    entity_id:
-    - input_boolean.togglebarraaudio
-    from:
-    - 'on'
-    to:
-    - 'off'
-  conditions: []
-  actions:
-  - action: script.togglebarraaudio_2
-    metadata: {}
-    data: {}
-  mode: single
 - id: '1782401035698'
   alias: Spegni tavolo cucina con la TV
   description: ''

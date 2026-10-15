@@ -1,0 +1,696 @@
+irrigabalcone_duplicate:
+  alias: IrrigaBalcone Base Script
+  sequence:
+  - if:
+    - condition: device
+      type: is_on
+      device_id: 1f3b44b153cf61e8dca49126c8c37b39
+      entity_id: 8efd3db05d93c5699c1b317501c1a76d
+      domain: switch
+      for:
+        hours: 0
+        minutes: 0
+        seconds: 1
+    then:
+    - stop: Irrigatore is already on, cannot start
+    alias: Halt if already ON
+  - alias: Notification start
+    action: notify.mobile_app_oneplusnord2
+    metadata: {}
+    data:
+      message: Irrigazione iniziata per {{tempo_ripetizione}} minuti
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: Irrigazione iniziata per {{tempo_ripetizione}} minuti
+  - action: mqtt.publish
+    metadata: {}
+    data:
+      qos: '2'
+      retain: false
+      topic: zigbee2mqtt/Irrigatore/set
+      payload: '{"cyclic_quantitative_irrigation": {"current_count": 0, "total_number":
+        1, "irrigation_capacity": 1, "irrigation_interval": 60}}'
+    alias: MQTT Publish start
+    enabled: true
+  - wait_for_trigger:
+    - type: turned_off
+      device_id: 1f3b44b153cf61e8dca49126c8c37b39
+      entity_id: 8efd3db05d93c5699c1b317501c1a76d
+      domain: switch
+      trigger: device
+    - entity_id:
+      - sensor.irrigatore_flow
+      above: 0
+      trigger: numeric_state
+    - entity_id:
+      - sensor.eps32_balcone_acqua_litri_min
+      above: 0
+      trigger: numeric_state
+    timeout:
+      hours: 0
+      minutes: '{{ tempo_ripetizione.minutes }}'
+      seconds: 0
+      milliseconds: 0
+    continue_on_timeout: true
+    enabled: true
+  - if:
+    - condition: template
+      value_template: '"{{ wait.trigger }}"'
+    then:
+    - action: notify.mobile_app_oneplusnord2
+      metadata: {}
+      data:
+        message: Perdita d'acqua
+    - action: notify.persistent_notification
+      data:
+        message: Perdita d'acqua
+    enabled: true
+  - type: turn_off
+    device_id: 1f3b44b153cf61e8dca49126c8c37b39
+    entity_id: 8efd3db05d93c5699c1b317501c1a76d
+    domain: switch
+    enabled: true
+  - repeat:
+      count: 3
+      sequence:
+      - if:
+        - condition: device
+          type: is_off
+          device_id: 1f3b44b153cf61e8dca49126c8c37b39
+          entity_id: 8efd3db05d93c5699c1b317501c1a76d
+          domain: switch
+        then:
+        - action: notify.persistent_notification
+          metadata: {}
+          data:
+            message: irrigazione finished and OFF
+        - stop: finish correctly
+      - type: turn_off
+        device_id: 1f3b44b153cf61e8dca49126c8c37b39
+        entity_id: 8efd3db05d93c5699c1b317501c1a76d
+        domain: switch
+      - delay:
+          hours: 0
+          minutes: 0
+          seconds: 2
+          milliseconds: 0
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: CANNOT STOP IRRIGAZIONE!!!
+  description: ''
+  fields:
+    numero_ripetizioni:
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1
+      name: Numero ripetizioni
+      default: 1
+      description: Numero di ripetizioni
+    tempo_ripetizione:
+      selector:
+        duration:
+          enable_day: false
+      name: tempo ripetizione
+      default:
+        hours: 0
+        minutes: 2
+        seconds: 0
+irrigabalconefrombutton:
+  alias: IrrigaBalconeFromButton
+  sequence:
+  - action: script.irrigabalcone_duplicate
+    metadata: {}
+    data:
+      numero_ripetizioni: 1
+      tempo_ripetizione:
+        hours: 0
+        minutes: '{{ states(''input_number.irrigatore_duration_minutes'') | int }}'
+        seconds: 0
+  description: ''
+ringoneplusruggero:
+  alias: RingOnePlusRuggero
+  sequence:
+  - action: notify.mobile_app_oneplusnord2
+    data:
+      message: command_volume_level
+      data:
+        media_stream: alarm_stream
+        command: 20
+  - action: notify.mobile_app_oneplusnord2
+    data:
+      message: Home Assistant
+      title: Home Assistant is finding your phone!
+      data:
+        ttl: 0
+        priority: high
+        channel: alarm_stream
+        tag: find-me
+    alias: Phone alarm rings on highest priority
+  mode: single
+  description: ''
+  icon: mdi:bell-ring
+stopringoneplusruggero:
+  alias: StopRingOnePlusRuggero
+  sequence:
+  - action: notify.mobile_app_oneplusnord2
+    data:
+      message: clear_notification
+      data:
+        tag: find-me
+    alias: Clear past notifications
+  description: ''
+  icon: mdi:bell-ring-outline
+find_my_phone_test:
+  alias: Find My Phone Test
+  sequence:
+  - alias: Increase volume to max
+    action: notify.mobile_app_oneplusnord2
+    data:
+      message: command_volume_level
+      data:
+        media_stream: alarm_stream
+        command: 20
+  - alias: Play alarm sound until phone is turned on
+    repeat:
+      sequence:
+      - action: notify.mobile_app_oneplusnord2
+        data:
+          message: Finding your phone
+          data:
+            ttl: 0
+            priority: high
+            channel: alarm_stream
+            tag: find-my-phone
+      - delay:
+          hours: 0
+          minutes: 0
+          seconds: 5
+          milliseconds: 0
+      until:
+      - condition: state
+        entity_id: binary_sensor.smartphone_interactive
+        state: 'on'
+  description: ''
+  icon: mdi:alarm-light
+irrigabalconefromautomatic:
+  alias: IrrigaBalconeFromAutomatic
+  sequence:
+  - action: script.irrigabalcone_duplicate
+    metadata: {}
+    data:
+      numero_ripetizioni: 1
+      tempo_ripetizione:
+        hours: 0
+        minutes: '{{ states(''input_number.irrigatore_duration_minutes_for_automatic'')
+          | int }}'
+        seconds: 0
+  description: ''
+lampeggia_luci_renna:
+  sequence:
+  - variables:
+      stato_iniziale_renna: status('switch.presa_renna')
+  - repeat:
+      count: 5
+      sequence:
+      - action: switch.turn_on
+        metadata: {}
+        data: {}
+        target:
+          device_id: 63944008f6e1c12aad2c350f0478d4be
+      - delay:
+          hours: 0
+          minutes: 0
+          seconds: 2
+      - action: switch.turn_off
+        metadata: {}
+        data: {}
+        target:
+          device_id: 63944008f6e1c12aad2c350f0478d4be
+      - delay:
+          hours: 0
+          minutes: 0
+          seconds: 3
+  - if:
+    - condition: template
+      value_template: '{{ stato_iniziale_renna }}'
+    then:
+    - type: turn_on
+      device_id: 63944008f6e1c12aad2c350f0478d4be
+      entity_id: 0a043cc4aaf12072a6647bd229cc11b4
+      domain: switch
+  alias: Lampeggia Luci Renna
+  description: ''
+closeallcovers:
+  sequence:
+  - action: cover.close_cover
+    metadata: {}
+    data: {}
+    target:
+      device_id: e88d8dde8453a1ec9431fffd9e31c7c3
+  - wait_for_trigger:
+    - device_id: e88d8dde8453a1ec9431fffd9e31c7c3
+      domain: cover
+      entity_id: fae67ef8419f7c1f13b4f4f627f047f3
+      type: closed
+      trigger: device
+      for:
+        hours: 0
+        minutes: 0
+        seconds: 1
+  - action: cover.close_cover
+    metadata: {}
+    data: {}
+    target:
+      device_id: ebd4539e395e2f5b5cfc7114461d8534
+  - wait_for_trigger:
+    - domain: mqtt
+      device_id: ebd4539e395e2f5b5cfc7114461d8534
+      type: action
+      subtype: CLOSE
+      trigger: device
+  - action: cover.close_cover
+    metadata: {}
+    data: {}
+    target:
+      device_id: 140eb7debf2e087fbd79661d7c9b3f39
+  alias: CloseAllCovers
+  description: Chiudi tutte le tapparelle in sequenza
+openallcovers:
+  sequence:
+  - action: cover.open_cover
+    metadata: {}
+    data: {}
+    target:
+      device_id: e88d8dde8453a1ec9431fffd9e31c7c3
+  - wait_for_trigger:
+    - device_id: e88d8dde8453a1ec9431fffd9e31c7c3
+      domain: cover
+      entity_id: fae67ef8419f7c1f13b4f4f627f047f3
+      type: opened
+      trigger: device
+      for:
+        hours: 0
+        minutes: 0
+        seconds: 1
+    continue_on_timeout: false
+    timeout:
+      hours: 0
+      minutes: 1
+      seconds: 0
+      milliseconds: 0
+  - action: cover.open_cover
+    metadata: {}
+    data: {}
+    target:
+      device_id: ebd4539e395e2f5b5cfc7114461d8534
+  - wait_for_trigger:
+    - domain: mqtt
+      device_id: ebd4539e395e2f5b5cfc7114461d8534
+      type: action
+      subtype: CLOSE
+      trigger: device
+    continue_on_timeout: false
+    timeout:
+      hours: 0
+      minutes: 1
+      seconds: 0
+      milliseconds: 0
+  - action: cover.open_cover
+    metadata: {}
+    data: {}
+    target:
+      device_id: 140eb7debf2e087fbd79661d7c9b3f39
+  alias: OpenAllCovers
+  description: Apri tutte le tapparelle in sequenza
+'1762359276678':
+  sequence:
+  - action: assist_satellite.announce
+    metadata: {}
+    data:
+      message: Chiudo le tapparelle
+      preannounce: true
+    target:
+      device_id: ddbc5db334646fd9203680b8ca78525e
+    enabled: false
+  - alias: Tapparella Romeo 10%
+    device_id: e88d8dde8453a1ec9431fffd9e31c7c3
+    domain: cover
+    entity_id: fae67ef8419f7c1f13b4f4f627f047f3
+    type: set_position
+    position: 8
+  - delay:
+      hours: 0
+      minutes: 0
+      seconds: 10
+      milliseconds: 0
+  - alias: Tapparella letto 10%
+    device_id: 140eb7debf2e087fbd79661d7c9b3f39
+    domain: cover
+    entity_id: 9b6c4acaf9169b09a4f8aa1bc06a1f0c
+    type: set_position
+    position: 8
+  - delay:
+      hours: 0
+      minutes: 0
+      seconds: 10
+      milliseconds: 0
+  - alias: Tapparella Studio 10%
+    device_id: ebd4539e395e2f5b5cfc7114461d8534
+    domain: cover
+    entity_id: d78a9490dad1ae9803c79204d23ede0e
+    type: set_position
+    position: 8
+  alias: CloseAllCoversSequentiallyForNight
+  description: Closes all covers in sequence.
+accendi_tv_e_barra_audio:
+  alias: Accendi TV e barra audio
+  description: 'Accende TV e barra con un solo IR (la barra ha imparato il codice
+    della TV). Non fa nulla se la TV è già accesa: il codice è a levetta.'
+  icon: mdi:television
+  mode: single
+  sequence:
+  - if:
+    - condition: state
+      entity_id: media_player.samsung_7_series_55_wake_on_lan
+      state: 'off'
+    then:
+    - action: media_player.turn_on
+      target:
+        entity_id: media_player.tv_e_barra_soggiorno
+    else:
+    - stop: TV già accesa
+condizionatore_spegni:
+  sequence:
+  - device_id: 48a6b43bcfc61d7723028addcab52d49
+    domain: text
+    entity_id: 0326b86af0b01ef13fe5b0580c6b7bcb
+    type: set_value
+    value: B80WrASsBPcBQAMDjgGsBOADAwGsBOAJEwCpICMCrAT3IAUB9wHAK0ATwAtAB0APAawE4AEfA6wE9wFAA0AbQANAH0AH4AMD4AcTAawE4AEvAawE4AEL4AMzwAvgBztAFwGsBOABMwGsBOABC+ADGwGsBOAFF0AbwAMBrATgARsBrATgAQtAHwGsBOABDwGsBOAICwIErAQ=
+  alias: AC soggiorno spegni
+  description: ''
+ac_soggiorno_toggle:
+  sequence:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: input_boolean.condizionatore_soggiorno
+        state: 'on'
+      sequence:
+      - action: input_boolean.turn_off
+        metadata: {}
+        target:
+          entity_id: input_boolean.condizionatore_soggiorno
+        data: {}
+      - action: script.condizionatore_spegni
+        data: {}
+    - conditions:
+      - condition: state
+        entity_id: input_boolean.condizionatore_soggiorno
+        state: 'off'
+      sequence:
+      - action: input_boolean.turn_on
+        metadata: {}
+        target:
+          entity_id: input_boolean.condizionatore_soggiorno
+        data: {}
+      - action: script.condizionatore_acceso_20_gradi
+        data: {}
+  alias: AC soggiorno toggle
+  description: ''
+irrigabalcone_cucina_base_script:
+  sequence:
+  - alias: Halt if already ON
+    if:
+    - condition: device
+      type: is_on
+      device_id: 8c8dbf027e53d1939657dccb745d4c3f
+      entity_id: b80cbe412fcaa665fcfa90e374ee71ba
+      domain: switch
+    then:
+    - stop: Irrigatore is already on, cannot start
+  - alias: Notification start
+    action: notify.mobile_app_oneplusnord2
+    metadata: {}
+    data:
+      message: Irrigazione balcone cucina iniziata per {{tempo_ripetizione}} minuti
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: Irrigazione balcone cucina iniziata per {{tempo_ripetizione}} minuti
+  - alias: MQTT Publish start
+    action: mqtt.publish
+    metadata: {}
+    data:
+      qos: '2'
+      retain: false
+      topic: zigbee2mqtt/Irrigatore balcone cucina/set
+      payload: '{"cyclic_quantitative_irrigation": {"current_count": 0, "total_number":
+        1, "irrigation_capacity": 1, "irrigation_interval": 60}}'
+    enabled: true
+  - wait_for_trigger:
+    - type: turned_off
+      device_id: 8c8dbf027e53d1939657dccb745d4c3f
+      entity_id: b80cbe412fcaa665fcfa90e374ee71ba
+      domain: switch
+      trigger: device
+    - entity_id:
+      - sensor.irrigatore_balcone_cucina_flow
+      above: 0
+      trigger: numeric_state
+    timeout:
+      hours: 0
+      minutes: '{{ tempo_ripetizione.minutes }}'
+      seconds: 0
+      milliseconds: 0
+    continue_on_timeout: true
+    enabled: true
+  - if:
+    - condition: template
+      value_template: '"{{ wait.trigger }}"'
+    then:
+    - action: notify.mobile_app_oneplusnord2
+      metadata: {}
+      data:
+        message: Perdita d'acqua balcone cucina
+    - action: notify.persistent_notification
+      data:
+        message: Perdita d'acqua balcone cucina
+    enabled: true
+  - type: turn_off
+    device_id: 8c8dbf027e53d1939657dccb745d4c3f
+    entity_id: b80cbe412fcaa665fcfa90e374ee71ba
+    domain: switch
+  - repeat:
+      count: 3
+      sequence:
+      - if:
+        - condition: device
+          type: is_off
+          device_id: 8c8dbf027e53d1939657dccb745d4c3f
+          entity_id: b80cbe412fcaa665fcfa90e374ee71ba
+          domain: switch
+        then:
+        - action: notify.persistent_notification
+          metadata: {}
+          data:
+            message: irrigazione finished and OFF
+        - stop: finish correctly
+      - type: turn_off
+        device_id: 8c8dbf027e53d1939657dccb745d4c3f
+        entity_id: b80cbe412fcaa665fcfa90e374ee71ba
+        domain: switch
+      - delay:
+          hours: 0
+          minutes: 0
+          seconds: 2
+          milliseconds: 0
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: CANNOT STOP IRRIGAZIONE!!!
+  alias: IrrigaBalcone Cucina Base Script
+  description: ''
+  fields:
+    numero_ripetizioni:
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1
+      name: Numero ripetizioni
+      default: 1
+      description: Numero di ripetizioni
+    tempo_ripetizione:
+      selector:
+        duration:
+          enable_day: false
+      name: tempo ripetizione
+      default:
+        hours: 0
+        minutes: 2
+        seconds: 0
+irrigabalconecucinafrombutton:
+  sequence:
+  - action: script.irrigabalcone_cucina_base_script
+    metadata: {}
+    data:
+      numero_ripetizioni: 1
+      tempo_ripetizione:
+        hours: 0
+        minutes: '{{ states(''input_number.irrigatore_cucina_duration_minutes'') |
+          int }}'
+        seconds: 0
+  alias: IrrigaBalconeCucinaFromButton
+  description: ''
+irrigabalconecucinafromautomatic:
+  sequence:
+  - action: script.irrigabalcone_cucina_base_script
+    metadata: {}
+    data:
+      numero_ripetizioni: 1
+      tempo_ripetizione:
+        hours: 0
+        minutes: '{{ states(''input_number.irrigatore_cucina_duration_minutes_for_automatic'')
+          | int }}'
+        seconds: 0
+  alias: IrrigaBalconeCucinaFromAutomatic
+  description: ''
+musica_soggiorno:
+  alias: Musica in soggiorno
+  description: 'Accende TV+barra via IR se spente (un solo codice per entrambe) e
+    avvia la musica di Music Assistant sul Chromecast; se non parte, ripiega sulla
+    TV (AirPlay/DLNA). Da TV spenta: Chromecast pronto dopo circa 30 s, AirPlay dopo
+    circa 48 s.'
+  icon: mdi:music
+  mode: single
+  fields:
+    media_id:
+      name: Cosa suonare
+      description: URI o nome di Music Assistant (playlist, album, artista, radio)
+      default: library://playlist/11
+      example: library://playlist/11
+      selector:
+        text: {}
+  sequence:
+  - variables:
+      da_suonare: '{{ media_id | default(''library://playlist/11'', true) }}'
+  - if:
+    - condition: state
+      entity_id: media_player.samsung_7_series_55_wake_on_lan
+      state: 'off'
+    then:
+    - action: media_player.turn_on
+      target:
+        entity_id: media_player.tv_e_barra_soggiorno
+      note: 'Codice IR a levetta: inviarlo solo a TV spenta, altrimenti spegne TV
+        e barra.'
+    - delay:
+        seconds: 20
+      note: Il Chromecast è alimentato dalla TV e non è raggiungibile prima di 25-30
+        s.
+  - repeat:
+      sequence:
+      - action: music_assistant.play_media
+        target:
+          entity_id: media_player.salotto_2
+        data:
+          media_id: '{{ da_suonare }}'
+          enqueue: replace
+        continue_on_error: true
+      - wait_template: '{{ is_state(''media_player.salotto_2'', ''playing'') }}'
+        timeout:
+          seconds: 6
+        continue_on_timeout: true
+      - if:
+        - condition: state
+          entity_id: media_player.salotto_2
+          state: playing
+        then:
+        - stop: Musica avviata sul Chromecast
+      - delay:
+          seconds: 2
+      until:
+      - condition: template
+        value_template: '{{ repeat.index >= 10 }}'
+    note: 'Uscita principale: Chromecast, il primo pronto da TV spenta e il più affidabile.
+      Fallisce finché non è pronto: si riprova.'
+  - action: media_player.media_stop
+    target:
+      entity_id: media_player.salotto_2
+    continue_on_error: true
+  - repeat:
+      count: 5
+      sequence:
+      - action: music_assistant.play_media
+        target:
+          entity_id: media_player.samsung_7_series_55
+        data:
+          media_id: '{{ da_suonare }}'
+          enqueue: replace
+        continue_on_error: true
+      - delay:
+          seconds: 8
+      - if:
+        - condition: state
+          entity_id: media_player.samsung_7_series_55
+          state: playing
+        then:
+        - stop: Musica avviata sulla TV (AirPlay/DLNA)
+    note: 'Riserva: TV via Music Assistant (protocollo scelto da MA).'
+  - stop: Né Chromecast né TV hanno avviato la riproduzione
+    error: true
+annuncio:
+  alias: Annuncio
+  description: Messaggio vocale sull'Atom Echo del soggiorno. Non usa mai la TV, così
+    non interrompe chi la sta guardando.
+  icon: mdi:bullhorn
+  mode: queued
+  max: 5
+  fields:
+    messaggio:
+      name: Messaggio
+      required: true
+      example: La lavatrice ha finito
+      selector:
+        text:
+          multiline: true
+    suono:
+      name: Suono di avviso
+      description: Suono prima del messaggio
+      default: true
+      selector:
+        boolean: {}
+  sequence:
+  - action: assist_satellite.announce
+    target:
+      entity_id: assist_satellite.m5stack_atom_echo_a11a7c_assist_satellite
+    data:
+      message: '{{ messaggio }}'
+      preannounce: '{{ suono | default(true) }}'
+spegni_tv_e_barra_audio:
+  alias: Spegni TV e barra audio
+  description: Spegne TV e barra con un solo IR, così restano allineate (non spegnere
+    la TV via rete). Non fa nulla se la TV è già spenta.
+  icon: mdi:television-off
+  mode: single
+  sequence:
+  - action: media_player.media_stop
+    target:
+      entity_id:
+      - media_player.samsung_7_series_55
+      - media_player.salotto_2
+    continue_on_error: true
+  - if:
+    - condition: state
+      entity_id: media_player.samsung_7_series_55_wake_on_lan
+      state: 'on'
+    then:
+    - action: media_player.turn_off
+      target:
+        entity_id: media_player.tv_e_barra_soggiorno
+    else:
+    - stop: TV già spenta
