@@ -376,13 +376,16 @@ accendi_tv_e_barra_audio:
   - if:
     - condition: state
       entity_id: media_player.samsung_7_series_55_wake_on_lan
-      state: 'off'
+      state: 'on'
     then:
-    - action: media_player.turn_on
-      target:
-        entity_id: media_player.tv_e_barra_soggiorno
-    else:
     - stop: TV già accesa
+  - delay: '{{ [0, 20 - (as_timestamp(now()) - as_timestamp(states.media_player.samsung_7_series_55_wake_on_lan.last_changed))
+      | int] | max }}'
+    note: 'Subito dopo lo spegnimento la TV ignora l''IR mentre la barra no: si aspetta
+      che sia spenta da almeno 20 s.'
+  - action: media_player.turn_on
+    target:
+      entity_id: media_player.tv_e_barra_soggiorno
 condizionatore_spegni:
   sequence:
   - device_id: 48a6b43bcfc61d7723028addcab52d49
@@ -582,6 +585,11 @@ musica_soggiorno:
       entity_id: media_player.samsung_7_series_55_wake_on_lan
       state: 'off'
     then:
+    - delay: '{{ [0, 20 - (as_timestamp(now()) - as_timestamp(states.media_player.samsung_7_series_55_wake_on_lan.last_changed))
+        | int] | max }}'
+      note: 'Subito dopo lo spegnimento la TV ignora l''IR mentre la barra no: TV
+        spenta e barra accesa. Se la TV si è spenta da meno di 20 s si aspetta il
+        resto.'
     - action: media_player.turn_on
       target:
         entity_id: media_player.tv_e_barra_soggiorno
@@ -597,6 +605,23 @@ musica_soggiorno:
       note: 'Aspetta il ritorno online del Chromecast (alimentato dalla TV). Evento
         e non stato: dopo uno spegnimento recente HA lo mostra ancora ''idle'' per
         ~35 s, poi passa da ''unavailable'' e torna.'
+    - if:
+      - condition: state
+        entity_id: media_player.samsung_7_series_55_wake_on_lan
+        state: 'off'
+      - condition: state
+        entity_id: media_player.salotto_2
+        state: unavailable
+      then:
+      - action: notify.mobile_app_oneplusnord2
+        data:
+          title: Musica soggiorno
+          message: 'La TV non si è accesa con l''IR: la barra potrebbe essere rimasta
+            accesa da sola. Controlla e usa ''Solo barra'' per spegnerla.'
+        continue_on_error: true
+      - stop: 'La TV non si è accesa: nessun altro IR inviato per non disallineare
+          TV e barra'
+        error: true
   - repeat:
       sequence:
       - action: music_assistant.play_media
