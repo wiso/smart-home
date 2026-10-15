@@ -614,23 +614,59 @@ musica_soggiorno:
         entity_id: media_player.tv_e_barra_soggiorno
       note: 'Codice IR a levetta: inviarlo solo a TV spenta, altrimenti spegne TV
         e barra.'
-    - if:
-      - condition: state
-        entity_id: media_player.salotto_2
-        state: unavailable
-      then:
-      - wait_for_trigger:
-        - trigger: state
-          entity_id: media_player.salotto_2
-          from: unavailable
-        timeout:
-          seconds: 75
-        continue_on_timeout: true
-        note: Aspetta il ritorno online del Chromecast (alimentato dalla TV).
-      note: 'Solo se il Chromecast era già offline: se la TV è stata spenta da poco
-        HA lo mostra ancora ''idle'' e l''evento ''esce da unavailable'' non arriva
-        mai. In quel caso si passa subito ai tentativi, che vengono rifiutati finché
-        non è pronto.'
+    - parallel:
+      - sequence:
+        - wait_template: '{{ is_state(''media_player.samsung_7_series_55_wake_on_lan'',
+            ''on'') }}'
+          timeout:
+            seconds: 60
+          continue_on_timeout: true
+        - if:
+          - condition: state
+            entity_id: media_player.samsung_7_series_55_wake_on_lan
+            state: 'on'
+          then:
+          - action: script.turn_on
+            target:
+              entity_id: script.annuncio
+            data:
+              variables:
+                messaggio: Televisione accesa
+                suono: false
+      - sequence:
+        - if:
+          - condition: state
+            entity_id: media_player.salotto_2
+            state: unavailable
+          then:
+          - wait_for_trigger:
+            - trigger: state
+              entity_id: media_player.salotto_2
+              from: unavailable
+            timeout:
+              seconds: 75
+            continue_on_timeout: true
+            note: Aspetta il ritorno online del Chromecast (alimentato dalla TV).
+          - if:
+            - condition: not
+              conditions:
+              - condition: state
+                entity_id: media_player.salotto_2
+                state: unavailable
+            then:
+            - action: script.turn_on
+              target:
+                entity_id: script.annuncio
+              data:
+                variables:
+                  messaggio: Chromecast pronto, tra poco parte la musica
+                  suono: false
+          note: 'Solo se il Chromecast era già offline: se la TV è stata spenta da
+            poco HA lo mostra ancora ''idle'' e l''evento ''esce da unavailable''
+            non arriva mai. In quel caso si passa subito ai tentativi, che vengono
+            rifiutati finché non è pronto.'
+      note: 'Avvisi di avanzamento sull''Echo durante l''accensione da freddo (script.turn_on:
+        non aspettano la fine del messaggio).'
     - if:
       - condition: state
         entity_id: media_player.samsung_7_series_55_wake_on_lan
