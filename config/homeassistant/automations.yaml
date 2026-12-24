@@ -765,30 +765,6 @@
     entity_id: b7cc3c3bed49002704a892d4c357fdac
     domain: light
   mode: single
-- id: '1776883893947'
-  alias: ToggleBarraAudioAutomation
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_boolean.togglebarraaudio
-    from:
-    - 'off'
-    to:
-    - 'on'
-  - trigger: state
-    entity_id:
-    - input_boolean.togglebarraaudio
-    from:
-    - 'on'
-    to:
-    - 'off'
-  conditions: []
-  actions:
-  - action: script.togglebarraaudio_2
-    metadata: {}
-    data: {}
-  mode: single
 - id: '1782401035698'
   alias: Spegni tavolo cucina con la TV
   description: ''
@@ -1003,3 +979,161 @@
         data:
           notification_id: solaredge_stale
   mode: single
+- id: '1792068893844'
+  alias: 'Pulsantino: musica soggiorno'
+  description: 'PulsantinoDaPortareInGiro. Click: pausa se la musica va, riprende
+    se in pausa, altrimenti accende (se serve) e avvia la playlist Romeo con annuncio.
+    Doppio click: traccia successiva. Pressione lunga: ferma la musica e spegne TV
+    e barra via IR.'
+  triggers:
+  - trigger: device
+    domain: mqtt
+    device_id: ca890ae9f812f1c7a4e345514de9abcd
+    type: action
+    subtype: single
+    id: singolo
+    note: 'Trigger di dispositivo Zigbee2MQTT (autodiscovered): il pulsante non ha
+      entità evento.'
+  - trigger: device
+    domain: mqtt
+    device_id: ca890ae9f812f1c7a4e345514de9abcd
+    type: action
+    subtype: double
+    id: doppio
+  - trigger: device
+    domain: mqtt
+    device_id: ca890ae9f812f1c7a4e345514de9abcd
+    type: action
+    subtype: long
+    id: lungo
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: lungo
+      sequence:
+      - if:
+        - condition: state
+          entity_id: script.musica_soggiorno
+          state: 'on'
+        then:
+        - action: script.turn_off
+          target:
+            entity_id: script.musica_soggiorno
+        - if:
+          - condition: state
+            entity_id: media_player.samsung_7_series_55_wake_on_lan
+            state: 'off'
+          then:
+          - wait_for_trigger:
+            - trigger: state
+              entity_id: media_player.samsung_7_series_55_wake_on_lan
+              to: 'on'
+            timeout:
+              seconds: 45
+            continue_on_timeout: true
+            note: 'L''avvio interrotto potrebbe aver già mandato l''IR mentre HA vede
+              ancora la TV spenta: si aspetta che risulti accesa, così la si spegne
+              davvero.'
+      - action: script.spegni_tv_e_barra_audio
+        note: Ferma la musica e spegne TV e barra con un solo IR, solo se la TV è
+          accesa.
+    - conditions:
+      - condition: trigger
+        id: singolo
+      - condition: state
+        entity_id: media_player.salotto_2
+        state: playing
+      sequence:
+      - action: media_player.media_pause
+        target:
+          entity_id: media_player.salotto_2
+    - conditions:
+      - condition: trigger
+        id: singolo
+      - condition: state
+        entity_id: media_player.samsung_7_series_55
+        state: playing
+      sequence:
+      - action: media_player.media_pause
+        target:
+          entity_id: media_player.samsung_7_series_55
+    - conditions:
+      - condition: trigger
+        id: doppio
+      - condition: state
+        entity_id: media_player.salotto_2
+        state: playing
+      sequence:
+      - action: media_player.media_next_track
+        target:
+          entity_id: media_player.salotto_2
+    - conditions:
+      - condition: trigger
+        id: doppio
+      - condition: state
+        entity_id: media_player.samsung_7_series_55
+        state: playing
+      sequence:
+      - action: media_player.media_next_track
+        target:
+          entity_id: media_player.samsung_7_series_55
+    - conditions:
+      - condition: trigger
+        id: doppio
+      - condition: state
+        entity_id: media_player.salotto_2
+        state: paused
+      sequence:
+      - action: media_player.media_next_track
+        target:
+          entity_id: media_player.salotto_2
+    - conditions:
+      - condition: trigger
+        id: doppio
+      - condition: state
+        entity_id: media_player.samsung_7_series_55
+        state: paused
+      sequence:
+      - action: media_player.media_next_track
+        target:
+          entity_id: media_player.samsung_7_series_55
+    - conditions:
+      - condition: trigger
+        id: singolo
+      - condition: state
+        entity_id: media_player.salotto_2
+        state: paused
+      sequence:
+      - action: media_player.media_play
+        target:
+          entity_id: media_player.salotto_2
+    - conditions:
+      - condition: trigger
+        id: singolo
+      - condition: state
+        entity_id: media_player.samsung_7_series_55
+        state: paused
+      sequence:
+      - action: media_player.media_play
+        target:
+          entity_id: media_player.samsung_7_series_55
+    - conditions:
+      - condition: trigger
+        id: singolo
+      - condition: state
+        entity_id: script.musica_soggiorno
+        state: 'off'
+      sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.musica_soggiorno
+        data:
+          variables:
+            media_id: library://playlist/12
+            annuncio: Avvio la playlist Romeo
+      note: 'Niente in riproduzione o in pausa: avvia Romeo. Se l''avvio è già in
+        corso il click viene ignorato, così non parte un secondo IR.'
+  mode: single
+  max_exceeded: silent

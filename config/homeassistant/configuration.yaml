@@ -49,8 +49,15 @@ media_player:
   - platform: smartir
     name: Barra soggiorno
     unique_id: living_room_audiobar
-    device_code: 1125
+    device_code: 9002  # 1125 con il codice muto appreso dal telecomando
     controller_data: zigbee2mqtt/RemoteControlSoggiorno/set/ir_code_to_send
+  # TV + barra: la barra ha imparato il codice power della TV, un solo IR accende/spegne entrambe
+  - platform: smartir
+    name: TV e barra soggiorno
+    unique_id: living_room_tv_soundbar_ir
+    device_code: 9001
+    controller_data: zigbee2mqtt/RemoteControlSoggiorno/set/ir_code_to_send
+    power_sensor: media_player.samsung_7_series_55_wake_on_lan
 
 
 climate:
