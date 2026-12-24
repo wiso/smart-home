@@ -4,9 +4,9 @@ from .base import RUNNING, GPUProvider, InstanceInfo
 
 
 class StaticSSHProvider(GPUProvider):
-    """Host raggiungibile via SSH senza API di accensione (server proprio,
-    fornitore senza API, istanza gestita a mano). Sempre considerato acceso:
-    il gateway gestisce solo tunnel e monitoraggio."""
+    """Host reachable over SSH with no power API (your own server, a provider
+    without an API, a manually managed instance). Always considered running:
+    the gateway only handles the tunnel and monitoring."""
 
     name = "ssh"
     can_start_stop = False

@@ -10,8 +10,8 @@ log = logging.getLogger("gpu.tunnel")
 
 
 class SSHTunnel:
-    """ssh -L locale -> porta del modello sull'istanza. Host e porta sono
-    passati a ogni avvio, perche' cambiano tra un'accensione e l'altra."""
+    """Local ssh -L to the model port on the instance. Host and port are
+    passed on every start because they change between power-ons."""
 
     def __init__(self, local_host: str, local_port: int, remote_port: int, user: str,
                  key_file: str | None, known_hosts_dir: Path) -> None:
@@ -31,7 +31,7 @@ class SSHTunnel:
             "-o", "ServerAliveInterval=15",
             "-o", "ServerAliveCountMax=3",
             "-o", "ConnectTimeout=15",
-            # una nuova istanza viene accettata al primo collegamento; poi la chiave e' verificata
+            # a new instance is accepted on first connect; after that its key is verified
             "-o", "StrictHostKeyChecking=accept-new",
             "-o", f"UserKnownHostsFile={self.known_hosts_dir / instance_key}",
             "-L", f"{self.local_host}:{self.local_port}:127.0.0.1:{self.remote_port}",
@@ -68,11 +68,11 @@ class SSHTunnel:
             if self.process is None or self.process.returncode is not None:
                 code = self.process.returncode if self.process else None
                 self.process = None
-                raise RuntimeError(f"tunnel SSH terminato (code {code}): {' | '.join(self.stderr_tail)}")
+                raise RuntimeError(f"SSH tunnel exited (code {code}): {' | '.join(self.stderr_tail)}")
             if self._port_open():
                 return
             await asyncio.sleep(0.5)
-        raise TimeoutError("tunnel SSH non in ascolto")
+        raise TimeoutError("SSH tunnel not listening")
 
     def _port_open(self) -> bool:
         try:

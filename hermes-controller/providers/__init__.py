@@ -12,7 +12,7 @@ def make_provider(ptype: str, options: dict) -> GPUProvider:
     try:
         cls = PROVIDERS[ptype]
     except KeyError:
-        raise ValueError(f"provider sconosciuto: {ptype!r} (disponibili: {', '.join(PROVIDERS)})")
+        raise ValueError(f"unknown provider: {ptype!r} (available: {', '.join(PROVIDERS)})")
     return cls(**options)
 
 
