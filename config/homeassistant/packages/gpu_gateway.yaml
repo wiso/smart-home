@@ -1,0 +1,181 @@
+# GPU on-demand per Hermes (hermes-controller, http://172.22.0.1:18080)
+# Stato, costi e comandi del gateway. Il fornitore (vast.ai, ...) e l'istanza
+# si scelgono in hermes-controller/config.yaml: qui non c'e' niente da cambiare.
+
+rest:
+  - resource: http://172.22.0.1:18080/status
+    scan_interval: 15
+    timeout: 10
+    sensor:
+      - name: GPU stato
+        unique_id: gpu_gateway_phase
+        icon: mdi:expansion-card
+        value_template: "{{ value_json.phase }}"
+        json_attributes:
+          - provider
+          - instance_id
+          - instance_state
+          - gpu_name
+          - status_msg
+          - model
+          - model_loaded
+          - autostart
+          - hold_until
+          - active_requests
+          - idle_timeout
+          - max_daily_cost
+          - last_error
+          - poll_error
+          - last_poll
+          - tunnel
+          - events
+      - name: GPU costo orario
+        unique_id: gpu_gateway_cost_per_hour
+        icon: mdi:cash-clock
+        unit_of_measurement: "$/h"
+        state_class: measurement
+        value_template: "{{ value_json.cost_per_hour | round(3) }}"
+      - name: GPU costo oggi
+        unique_id: gpu_gateway_cost_today
+        icon: mdi:cash
+        device_class: monetary
+        unit_of_measurement: USD
+        state_class: total
+        value_template: "{{ value_json.cost_today | round(3) }}"
+      - name: GPU costo mese
+        unique_id: gpu_gateway_cost_month
+        icon: mdi:cash-multiple
+        device_class: monetary
+        unit_of_measurement: USD
+        state_class: total
+        value_template: "{{ value_json.cost_month | round(2) }}"
+      - name: GPU ore oggi
+        unique_id: gpu_gateway_gpu_hours_today
+        icon: mdi:timer-outline
+        unit_of_measurement: h
+        state_class: measurement
+        value_template: "{{ value_json.gpu_hours_today | round(2) }}"
+      - name: GPU sessione
+        unique_id: gpu_gateway_session_hours
+        icon: mdi:timer-play-outline
+        unit_of_measurement: h
+        state_class: measurement
+        value_template: "{{ value_json.session_hours | round(2) }}"
+      - name: GPU spegnimento tra
+        unique_id: gpu_gateway_idle_remaining
+        icon: mdi:timer-sand
+        unit_of_measurement: min
+        value_template: >-
+          {{ (value_json.idle_remaining / 60) | round(1) if value_json.idle_remaining is not none else none }}
+      - name: GPU utilizzo
+        unique_id: gpu_gateway_gpu_util
+        icon: mdi:gauge
+        unit_of_measurement: "%"
+        state_class: measurement
+        value_template: "{{ value_json.gpu_util | round(0) if value_json.gpu_util is not none else none }}"
+      - name: GPU temperatura
+        unique_id: gpu_gateway_gpu_temp
+        device_class: temperature
+        unit_of_measurement: "°C"
+        state_class: measurement
+        value_template: "{{ value_json.gpu_temp }}"
+      - name: GPU richieste
+        unique_id: gpu_gateway_requests_total
+        icon: mdi:message-processing-outline
+        state_class: total_increasing
+        value_template: "{{ value_json.requests_total }}"
+      - name: GPU richieste fallite
+        unique_id: gpu_gateway_requests_failed
+        icon: mdi:message-alert-outline
+        state_class: total_increasing
+        value_template: "{{ value_json.requests_failed }}"
+    binary_sensor:
+      - name: GPU pronta
+        unique_id: gpu_gateway_ready
+        icon: mdi:robot
+        value_template: "{{ value_json.ready }}"
+      - name: GPU tunnel
+        unique_id: gpu_gateway_tunnel
+        device_class: connectivity
+        value_template: "{{ value_json.tunnel.up }}"
+      - name: Hermes online
+        unique_id: gpu_gateway_hermes_up
+        device_class: connectivity
+        value_template: "{{ value_json.hermes_up }}"
+      - name: GPU budget superato
+        unique_id: gpu_gateway_budget_exceeded
+        device_class: problem
+        value_template: "{{ value_json.budget_exceeded }}"
+
+rest_command:
+  gpu_start:
+    url: "http://172.22.0.1:18080/control/start?hold_minutes={{ hold_minutes | default(0) }}"
+    method: post
+  gpu_stop:
+    url: http://172.22.0.1:18080/control/stop
+    method: post
+  gpu_hold:
+    url: "http://172.22.0.1:18080/control/hold?minutes={{ minutes | default(60) }}"
+    method: post
+  gpu_autostart:
+    url: "http://172.22.0.1:18080/control/autostart?enabled={{ 'true' if enabled else 'false' }}"
+    method: post
+  gpu_reload:
+    url: http://172.22.0.1:18080/control/reload
+    method: post
+    timeout: 60
+
+template:
+  - switch:
+      - name: GPU avvio automatico
+        unique_id: gpu_gateway_autostart
+        icon: mdi:robot-outline
+        state: "{{ state_attr('sensor.gpu_stato', 'autostart') }}"
+        turn_on:
+          - action: rest_command.gpu_autostart
+            data: { enabled: true }
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.gpu_stato }
+        turn_off:
+          - action: rest_command.gpu_autostart
+            data: { enabled: false }
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.gpu_stato }
+    button:
+      - name: GPU accendi
+        unique_id: gpu_gateway_btn_start
+        icon: mdi:power
+        press:
+          - action: rest_command.gpu_start
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.gpu_stato }
+      - name: GPU spegni
+        unique_id: gpu_gateway_btn_stop
+        icon: mdi:power-off
+        press:
+          - action: rest_command.gpu_stop
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.gpu_stato }
+      - name: GPU tieni accesa 1h
+        unique_id: gpu_gateway_btn_hold
+        icon: mdi:timer-lock-outline
+        press:
+          - action: rest_command.gpu_start
+            data: { hold_minutes: 60 }
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.gpu_stato }
+      - name: GPU annulla hold
+        unique_id: gpu_gateway_btn_unhold
+        icon: mdi:timer-off-outline
+        press:
+          - action: rest_command.gpu_hold
+            data: { minutes: 0 }
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.gpu_stato }
+      - name: GPU ricarica configurazione
+        unique_id: gpu_gateway_btn_reload
+        icon: mdi:reload
+        press:
+          - action: rest_command.gpu_reload
+          - action: homeassistant.update_entity
+            target: { entity_id: sensor.gpu_stato }
