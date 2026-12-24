@@ -1,0 +1,6 @@
+state.json
+state.tmp
+known_hosts.d/
+venv/
+__pycache__/
+*.tgz
