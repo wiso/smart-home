@@ -1,0 +1,52 @@
+# GPU gateway: OpenAI-compatible proxy in front of an on-demand GPU instance.
+#
+# To use a NEW vast.ai instance, do either:
+#   - give it the label "hermes" on the vast website (instance.label below), or
+#   - put its id in instance.id
+# then: POST /control/reload (or sudo systemctl restart hermes-controller)
+#
+# To switch PROVIDER: change provider.type (vast | ssh) and its section.
+# A new provider with an API = a file in providers/ implementing GPUProvider.
+
+provider:
+  type: vast
+  vast:
+    api_key_file: /home/turra/.config/vastai/api.env   # contains VAST_API_KEY=...
+  # ssh: fixed host, always on or managed by hand (no start/stop API)
+  ssh:
+    host: 192.0.2.10
+    port: 22
+    gpu_name: ""
+    cost_per_hour: 0.0
+
+instance:
+  id: null          # numeric id; if null, look up by label
+  label: hermes     # label on the provider (vast: the instance "label")
+
+ssh:
+  user: root
+  key_file: null    # null = the user's default key (~/.ssh/id_ed25519)
+  # separate known_hosts per instance: a new instance is accepted automatically
+  known_hosts_dir: /home/turra/smart-home/hermes-controller/known_hosts.d
+
+model:
+  name: Qwen/Qwen3.5-9B
+  remote_port: 18000          # vLLM port inside the instance (vast: 18000, behind caddy on 8000)
+
+listen:
+  tunnel_host: 172.22.0.1
+  tunnel_port: 18001
+
+timeouts:
+  idle_seconds: 900           # stop after 15 min without requests
+  startup_seconds: 900        # instance + model loading
+  poll_seconds: 30            # provider polling interval when idle
+
+budget:
+  max_daily_cost: 3.0         # $/day: when exceeded, stop and disable autostart. 0 = no limit
+  max_session_hours: 6        # safety: stop after N hours in a row, even with hold active. 0 = no limit
+
+checks:
+  hermes_url: http://127.0.0.1:9120/   # hermes container health (shown in /status)
+
+state_file: /home/turra/smart-home/hermes-controller/state.json
