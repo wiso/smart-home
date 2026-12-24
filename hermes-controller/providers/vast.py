@@ -27,7 +27,7 @@ def _load_api_key(path: str | None) -> str:
             for line in fh:
                 if line.startswith("VAST_API_KEY="):
                     return line.partition("=")[2].strip().strip("'\"")
-    raise RuntimeError("VAST_API_KEY non trovata (env o api_key_file)")
+    raise RuntimeError("VAST_API_KEY not found (env or api_key_file)")
 
 
 class VastProvider(GPUProvider):
@@ -58,7 +58,7 @@ class VastProvider(GPUProvider):
             raw = await self._get(instance_id)
         elif label:
             matches = [i for i in await self._list() if i.get("label") == label]
-            # piu' istanze con la stessa label: preferisci quella accesa, poi la piu' recente
+            # several instances with the same label: prefer the running one, then the newest
             matches.sort(key=lambda i: (i.get("actual_status") == "running", i.get("id", 0)), reverse=True)
             if matches:
                 raw = await self._get(str(matches[0]["id"])) or matches[0]
@@ -81,7 +81,7 @@ class VastProvider(GPUProvider):
         return UNKNOWN
 
     def _to_info(self, raw: dict) -> InstanceInfo:
-        # SSH diretto (IP pubblico + porta mappata) se disponibile, altrimenti il proxy vast
+        # direct SSH (public IP + mapped port) when available, otherwise the vast proxy
         host, port = raw.get("ssh_host"), raw.get("ssh_port")
         mapped = (raw.get("ports") or {}).get("22/tcp")
         if raw.get("public_ipaddr") and mapped:

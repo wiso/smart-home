@@ -4,12 +4,12 @@ from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-# Stati normalizzati, uguali per ogni fornitore
+# Normalized states, the same for every provider
 RUNNING = "running"
 STOPPED = "stopped"
 STARTING = "starting"
 STOPPING = "stopping"
-MISSING = "missing"      # istanza non trovata (distrutta, id/label sbagliati)
+MISSING = "missing"      # instance not found (destroyed, wrong id/label)
 UNKNOWN = "unknown"
 
 
@@ -21,8 +21,8 @@ class InstanceInfo:
     ssh_port: int | None = None
     gpu_name: str | None = None
     num_gpus: int | None = None
-    cost_per_hour: float = 0.0       # $/h mentre e' accesa
-    storage_cost_per_hour: float = 0.0  # $/h anche da spenta
+    cost_per_hour: float = 0.0       # $/h while running
+    storage_cost_per_hour: float = 0.0  # $/h even when stopped
     status_msg: str | None = None
     label: str | None = None
     image: str | None = None
@@ -33,10 +33,10 @@ class InstanceInfo:
 
 
 class GPUProvider(ABC):
-    """Interfaccia minima che un fornitore deve implementare.
+    """Minimal interface a provider must implement.
 
-    Per aggiungere un fornitore: sottoclasse in providers/<nome>.py e
-    registrarla in providers/__init__.py.
+    To add a provider: subclass it in providers/<name>.py and
+    register it in providers/__init__.py.
     """
 
     name: str = "base"
@@ -44,7 +44,7 @@ class GPUProvider(ABC):
 
     @abstractmethod
     async def resolve(self, instance_id: str | None, label: str | None) -> InstanceInfo:
-        """Trova l'istanza (per id o per label) e ne restituisce lo stato."""
+        """Find the instance (by id or label) and return its state."""
 
     @abstractmethod
     async def start(self, instance_id: str) -> None: ...

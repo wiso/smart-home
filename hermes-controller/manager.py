@@ -20,19 +20,19 @@ log = logging.getLogger("gpu.manager")
 
 
 class Unavailable(Exception):
-    """Il modello non puo' essere servito ora (autostart off, budget, istanza mancante)."""
+    """The model cannot be served right now (autostart off, budget, missing instance)."""
 
 
 class GPUManager:
     def __init__(self, settings: Settings | None = None) -> None:
         self.events: deque[dict[str, Any]] = deque(maxlen=50)
-        self.lock = asyncio.Lock()          # serializza avvio/arresto
+        self.lock = asyncio.Lock()          # serializes start/stop
         self.http = httpx.AsyncClient(timeout=5.0)
         self.instance: InstanceInfo | None = None
         self.last_poll = 0.0
         self.poll_error: str | None = None
         self.last_error: str | None = None
-        self.op: str | None = None          # "starting" / "stopping" mentre e' in corso un'operazione
+        self.op: str | None = None          # "starting" / "stopping" while an operation is in progress
         self.model_ready = False
         self.model_ids: list[str] = []
         self.hermes_up: bool | None = None
@@ -43,7 +43,7 @@ class GPUManager:
         self._configure(settings or load_settings())
         self._load_state()
 
-    # ---- configurazione / stato persistente ------------------------------
+    # ---- configuration / persistent state ---------------------------------
 
     def _configure(self, s: Settings) -> None:
         self.s = s
@@ -57,7 +57,7 @@ class GPUManager:
             await self.provider.close()
             self._configure(load_settings())
             self.instance, self.model_ready, self.last_poll = None, False, 0.0
-            self.event("info", f"configurazione ricaricata (provider {self.s.provider_type})")
+            self.event("info", f"configuration reloaded (provider {self.s.provider_type})")
         await self.refresh(force=True)
 
     def _load_state(self) -> None:
@@ -88,7 +88,7 @@ class GPUManager:
         getattr(log, "warning" if level == "warn" else level, log.info)(msg)
         self.events.appendleft({"ts": datetime.now().isoformat(timespec="seconds"), "level": level, "msg": msg})
 
-    # ---- stato ------------------------------------------------------------
+    # ---- status -----------------------------------------------------------
 
     @property
     def phase(self) -> str:
@@ -172,7 +172,7 @@ class GPUManager:
             "events": list(self.events)[:20],
         }
 
-    # ---- interazione col fornitore ---------------------------------------
+    # ---- provider interaction ---------------------------------------------
 
     async def refresh(self, force: bool = False) -> InstanceInfo | None:
         interval = self.s.poll_seconds
@@ -183,9 +183,9 @@ class GPUManager:
         try:
             info = await self.provider.resolve(self.s.instance_id, self.s.instance_label)
             self.poll_error = None
-        except Exception as exc:  # rete / API giu': tieni l'ultimo stato noto
+        except Exception as exc:  # network / API down: keep the last known state
             self.poll_error = f"{type(exc).__name__}: {exc}"
-            log.warning("poll fallito: %s", self.poll_error)
+            log.warning("poll failed: %s", self.poll_error)
             return self.instance
         prev = self.instance
         self.last_poll = time.time()
@@ -196,21 +196,21 @@ class GPUManager:
 
     def _on_transition(self, prev: InstanceInfo | None, info: InstanceInfo) -> None:
         if prev is not None and prev.id != info.id and info.state != MISSING:
-            self.event("info", f"nuova istanza {info.id} ({info.gpu_name})")
+            self.event("info", f"new instance {info.id} ({info.gpu_name})")
         if info.state == RUNNING:
             if self.running_since is None:
                 self.running_since = time.time()
-                # accesa da fuori (sito del fornitore): il timer di inattivita' parte da ora
+                # started externally (provider website): the idle timer starts now
                 self.last_activity = max(self.last_activity, time.time())
             if prev is not None:
-                self.event("info", f"istanza {info.id} accesa ({info.gpu_name}, ${info.cost_per_hour:.3f}/h)")
+                self.event("info", f"instance {info.id} running ({info.gpu_name}, ${info.cost_per_hour:.3f}/h)")
         else:
             if self.running_since is not None:
-                self.event("info", f"istanza {info.id} {info.state}")
+                self.event("info", f"instance {info.id} {info.state}")
             self.running_since = None
             self.model_ready = False
         if info.state == MISSING:
-            self.event("error", f"istanza non trovata (id={self.s.instance_id}, label={self.s.instance_label})")
+            self.event("error", f"instance not found (id={self.s.instance_id}, label={self.s.instance_label})")
 
     async def ensure_ready(self, reason: str) -> None:
         if self.phase == "ready" and self.tunnel.running:
@@ -221,7 +221,7 @@ class GPUManager:
                 self.last_error = None
             except Exception as exc:
                 self.last_error = f"{type(exc).__name__}: {exc}"
-                self.event("error", f"avvio fallito: {self.last_error}")
+                self.event("error", f"start failed: {self.last_error}")
                 raise
             finally:
                 self.op = None
@@ -231,52 +231,52 @@ class GPUManager:
         deadline = loop.time() + self.s.startup_seconds
         info = await self.refresh(force=True)
         if info is None:
-            raise Unavailable(f"fornitore non raggiungibile: {self.poll_error}")
+            raise Unavailable(f"provider unreachable: {self.poll_error}")
         if info.state == MISSING:
-            raise Unavailable("istanza non trovata: controlla instance.id / instance.label")
+            raise Unavailable("instance not found: check instance.id / instance.label")
 
         if info.state != RUNNING:
             if not self.provider.can_start_stop:
-                raise Unavailable(f"istanza {info.state} e il provider non la puo' accendere")
+                raise Unavailable(f"instance is {info.state} and the provider cannot start it")
             if self.budget_exceeded():
-                raise Unavailable("budget giornaliero superato")
+                raise Unavailable("daily budget exceeded")
             self.op = "starting"
             if info.state in (STOPPED, STOPPING) or info.extra.get("intended_status") != "running":
-                self.event("info", f"accensione istanza {info.id} ({reason})")
+                self.event("info", f"starting instance {info.id} ({reason})")
                 await self.provider.start(info.id)
                 self.starts_total += 1
                 self.save_state()
             while info is None or info.state != RUNNING:
                 if loop.time() > deadline:
-                    raise TimeoutError(f"istanza non accesa in tempo ({info.status_msg if info else '?'})")
+                    raise TimeoutError(f"instance did not start in time ({info.status_msg if info else '?'})")
                 await asyncio.sleep(5)
                 info = await self.refresh(force=True)
 
         if not info.ssh_host or not info.ssh_port:
-            raise RuntimeError("l'istanza non espone un endpoint SSH")
+            raise RuntimeError("the instance exposes no SSH endpoint")
         target = (info.ssh_host, info.ssh_port)
         if not self.tunnel.running or self.tunnel.target != target:
             self.op = "connecting"
-            # sshd puo' non essere ancora pronto subito dopo l'accensione
+            # sshd may not be ready right after power-on
             while True:
                 try:
                     await self.tunnel.start(*target, instance_key=f"{self.s.provider_type}-{info.id}")
-                    self.event("info", f"tunnel attivo verso {target[0]}:{target[1]}")
+                    self.event("info", f"tunnel up to {target[0]}:{target[1]}")
                     break
                 except (RuntimeError, TimeoutError) as exc:
                     if loop.time() > deadline:
                         raise
-                    log.info("tunnel non ancora pronto: %s", exc)
+                    log.info("tunnel not ready yet: %s", exc)
                     await asyncio.sleep(5)
 
         self.op = "loading_model"
         while not await self.check_model():
             if loop.time() > deadline:
-                raise TimeoutError("il modello non e' diventato pronto in tempo")
+                raise TimeoutError("the model did not become ready in time")
             if not self.tunnel.running:
                 await self.tunnel.start(*target, instance_key=f"{self.s.provider_type}-{info.id}")
             await asyncio.sleep(3)
-        self.event("info", f"modello pronto: {', '.join(self.model_ids) or self.s.model_name}")
+        self.event("info", f"model ready: {', '.join(self.model_ids) or self.s.model_name}")
         self.last_activity = time.time()
 
     async def check_model(self) -> bool:
@@ -299,17 +299,17 @@ class GPUManager:
                 self.model_ready = False
                 info = await self.refresh(force=True)
                 if self.provider.can_start_stop and info and info.state in (RUNNING, STARTING):
-                    self.event("info", f"spegnimento istanza {info.id} ({reason})")
+                    self.event("info", f"stopping instance {info.id} ({reason})")
                     await self.provider.stop(info.id)
                 await self.refresh(force=True)
             except Exception as exc:
                 self.last_error = f"{type(exc).__name__}: {exc}"
-                self.event("error", f"spegnimento fallito: {self.last_error}")
+                self.event("error", f"stop failed: {self.last_error}")
                 raise
             finally:
                 self.op = None
 
-    # ---- richieste --------------------------------------------------------
+    # ---- requests ---------------------------------------------------------
 
     @asynccontextmanager
     async def request(self):
@@ -318,8 +318,8 @@ class GPUManager:
         try:
             if self.phase != "ready":
                 if not self.autostart:
-                    raise Unavailable("avvio automatico disattivato")
-                await self.ensure_ready("richiesta")
+                    raise Unavailable("autostart disabled")
+                await self.ensure_ready("request")
             self.requests_total += 1
             yield
         except BaseException:
@@ -329,7 +329,7 @@ class GPUManager:
             self.active_requests -= 1
             self.last_activity = time.time()
 
-    # ---- ciclo di controllo -------------------------------------------------
+    # ---- control loop -------------------------------------------------------
 
     async def tick(self) -> None:
         now = time.time()
@@ -346,32 +346,32 @@ class GPUManager:
         if self.lock.locked() or info is None or info.state != RUNNING:
             return
 
-        # salute di modello e tunnel quando l'istanza e' accesa
+        # model and tunnel health while the instance is running
         if self.tunnel.running:
             was_ready = self.model_ready
             if not await self.check_model() and was_ready:
-                self.event("warn", "il modello non risponde")
+                self.event("warn", "the model is not responding")
         elif self.model_ready:
             self.model_ready = False
-            self.event("warn", "tunnel caduto, verra' riaperto alla prossima richiesta")
+            self.event("warn", "tunnel dropped, it will be reopened on the next request")
 
         if not self.provider.can_start_stop:
             return
         if self.budget_exceeded():
             self.autostart = False
             self.save_state()
-            self.event("warn", f"budget giornaliero ${self.s.max_daily_cost} superato: spengo e disattivo l'avvio automatico")
+            self.event("warn", f"daily budget ${self.s.max_daily_cost} exceeded: stopping and disabling autostart")
             await self.stop("budget")
             return
         session_h = (now - self.running_since) / 3600 if self.running_since else 0
         if self.s.max_session_hours and session_h >= self.s.max_session_hours and not self.active_requests:
             self.hold_until = 0
             self.save_state()
-            self.event("warn", f"accesa da {session_h:.1f} h: spegnimento di sicurezza")
-            await self.stop("durata massima")
+            self.event("warn", f"running for {session_h:.1f} h: safety stop")
+            await self.stop("max session length")
             return
         if self.idle_remaining() == 0:
-            await self.stop(f"inattiva da {self.s.idle_seconds // 60} min")
+            await self.stop(f"idle for {self.s.idle_seconds // 60} min")
 
     async def check_hermes(self) -> None:
         if not self.s.hermes_url:
@@ -393,22 +393,22 @@ class GPUManager:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                log.exception("errore nel ciclo di controllo")
+                log.exception("error in control loop")
             n += 1
             await asyncio.sleep(5)
 
-    # ---- comandi manuali ----------------------------------------------------
+    # ---- manual commands ----------------------------------------------------
 
     def set_hold(self, minutes: float) -> None:
         self.hold_until = time.time() + minutes * 60 if minutes > 0 else 0.0
         self.last_activity = time.time()
         self.save_state()
-        self.event("info", f"tieni accesa per {minutes:.0f} min" if minutes > 0 else "hold annullato")
+        self.event("info", f"hold for {minutes:.0f} min" if minutes > 0 else "hold cancelled")
 
     def set_autostart(self, enabled: bool) -> None:
         self.autostart = enabled
         self.save_state()
-        self.event("info", f"avvio automatico {'attivato' if enabled else 'disattivato'}")
+        self.event("info", f"autostart {'enabled' if enabled else 'disabled'}")
 
     async def close(self) -> None:
         self.save_state()

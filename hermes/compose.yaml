@@ -1,0 +1,37 @@
+services:
+  caddy:
+    networks:
+      default: {}
+      hermes_proxy: {}
+
+  hermes:
+    image: nousresearch/hermes-agent:stable
+    container_name: hermes
+    restart: unless-stopped
+    command: gateway run
+    environment:
+      HERMES_UID: "1000"
+      HERMES_GID: "1000"
+      HASS_URL: "http://192.168.1.140:8123"
+    volumes:
+      - ./hermes/data:/opt/data
+
+    mem_limit: 1536m
+    cpus: 1.0
+    ports:
+      - "127.0.0.1:9120:9120"
+
+
+    networks:
+      - hermes_proxy
+      - hermes_egress
+      - smart-home_default
+
+networks:
+  hermes_proxy:
+    driver: bridge
+  hermes_egress:
+    driver: bridge
+  smart-home_default:
+    external: true
+    name: smart-home_default

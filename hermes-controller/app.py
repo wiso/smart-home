@@ -45,20 +45,20 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="GPU gateway", lifespan=lifespan)
 
 
-# ---- proxy OpenAI-compatibile ---------------------------------------------
+# ---- OpenAI-compatible proxy ----------------------------------------------
 
 @app.api_route("/v1/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
 async def proxy(path: str, request: Request):
-    # leggi il corpo PRIMA dell'eventuale accensione (minuti): il client non resta appeso a meta' upload
+    # read the body BEFORE a possible power-on (minutes): the client is not left hanging mid-upload
     body = await request.body()
     ctx = manager.request()
     try:
         await ctx.__aenter__()
     except Unavailable as exc:
-        return JSONResponse({"error": {"message": f"GPU non disponibile: {exc}", "type": "unavailable"}},
+        return JSONResponse({"error": {"message": f"GPU unavailable: {exc}", "type": "unavailable"}},
                             status_code=503, headers={"Retry-After": "60"})
     except Exception as exc:
-        return JSONResponse({"error": {"message": f"avvio GPU fallito: {exc}", "type": "startup_failed"}},
+        return JSONResponse({"error": {"message": f"GPU start failed: {exc}", "type": "startup_failed"}},
                             status_code=502)
 
     upstream = None
@@ -95,7 +95,7 @@ async def proxy(path: str, request: Request):
         raise
 
 
-# ---- stato e comandi ---------------------------------------------------------
+# ---- status and commands -----------------------------------------------------
 
 @app.get("/health")
 async def health():
@@ -112,27 +112,27 @@ def _background(coro, what: str):
 
     def done(t: asyncio.Task):
         if not t.cancelled() and t.exception():
-            logging.getLogger("gpu.app").warning("%s fallito: %s", what, t.exception())
+            logging.getLogger("gpu.app").warning("%s failed: %s", what, t.exception())
 
     task.add_done_callback(done)
 
 
 @app.post("/control/start")
 async def control_start(hold_minutes: float = 0):
-    """Accende e prepara il modello in background (risponde subito)."""
+    """Start the instance and load the model in the background (returns immediately)."""
     if manager.budget_exceeded():
-        raise HTTPException(409, "budget giornaliero superato")
+        raise HTTPException(409, "daily budget exceeded")
     manager.last_activity = time.time()
     if hold_minutes:
         manager.set_hold(hold_minutes)
-    _background(manager.ensure_ready("manuale"), "avvio")
+    _background(manager.ensure_ready("manual"), "start")
     return {"ok": True, "phase": manager.phase}
 
 
 @app.post("/control/stop")
 async def control_stop():
     manager.set_hold(0)
-    _background(manager.stop("manuale"), "spegnimento")
+    _background(manager.stop("manual"), "stop")
     return {"ok": True, "phase": manager.phase}
 
 
@@ -150,7 +150,7 @@ async def control_autostart(enabled: bool = True):
 
 @app.post("/control/reload")
 async def control_reload():
-    """Rilegge config.yaml (nuova istanza / nuovo fornitore) senza riavviare il servizio."""
+    """Re-read config.yaml (new instance / new provider) without restarting the service."""
     await manager.reload()
     return manager.status()
 
